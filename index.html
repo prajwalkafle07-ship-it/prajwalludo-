@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0e1116">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>PrajwalLudo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- LOBBY -->
+<section id="lobby" class="screen on">
+  <header class="bar-top">
+    <div class="brand"><span class="logo"><i></i><i></i><i></i><i></i></span><span class="wordmark">Prajwal<b>Ludo</b></span></div>
+    <button class="icon-btn" data-act="theme" aria-label="Dark mode"></button>
+    <button class="icon-btn" data-open="settings" aria-label="Settings"></button>
+  </header>
+
+  <div class="scroll">
+    <button id="resumeBtn" class="resume" hidden>
+      <span><strong>Continue game</strong><small id="resumeInfo"></small></span><span class="arrow">→</span>
+    </button>
+
+    <div class="seg" id="segMode">
+      <button data-v="cpu" class="on">vs Computer</button><button data-v="local">Friends</button><button data-v="team">Team 2v2</button>
+    </div>
+
+    <div class="card">
+      <div class="row" id="countRow"><span>Players</span>
+        <div class="seg small" id="segCount"><button data-v="2">2</button><button data-v="3">3</button><button data-v="4" class="on">4</button></div>
+      </div>
+      <div id="seats"></div>
+      <p class="hint" id="seatHint"></p>
+    </div>
+
+    <div class="card">
+      <div class="row"><span>Pawns each</span>
+        <div class="seg small" id="segLen"><button data-v="1">1</button><button data-v="2">2</button><button data-v="4" class="on">4</button></div>
+      </div>
+      <div class="row" id="levelRow"><span>Computer</span>
+        <div class="seg small" id="segLevel"><button data-v="easy">Easy</button><button data-v="smart" class="on">Smart</button></div>
+      </div>
+    </div>
+
+    <div class="links">
+      <button data-open="help">How to play</button>
+      <button data-open="stats">Leaderboard</button>
+    </div>
+  </div>
+
+  <div class="cta"><button class="primary" id="playBtn">Play</button></div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="screen">
+  <header class="bar-top game-bar">
+    <button class="icon-btn" id="backBtn" aria-label="Lobby"></button>
+    <div class="brand center"><span class="wordmark">Prajwal<b>Ludo</b></span></div>
+    <div class="bar-actions">
+      <button class="icon-btn" data-act="theme" aria-label="Dark mode"></button>
+      <button class="icon-btn" data-open="menu" aria-label="Menu"></button>
+    </div>
+  </header>
+
+  <div id="playersList" class="chips"></div>
+
+  <main class="stage">
+    <div class="board-wrapper">
+      <div id="board" class="board"></div>
+      <div id="pawns" class="pawns"></div>
+      <div id="toast" class="toast"></div>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <p id="gameMessage" aria-live="polite"></p>
+    <div class="timer"><i id="timerBar"></i></div>
+    <div class="dock-row">
+      <button class="icon-btn big" id="emojiBtn" aria-label="Reactions">🙂</button>
+      <button id="dice" class="dice" aria-label="Roll dice. Hold to shake, release to throw"><span class="die"><span class="cube"></span></span></button>
+      <button class="icon-btn big" data-open="history" aria-label="Move history"></button>
+      <div id="emojiTray" class="tray"></div>
+    </div>
+  </footer>
+</section>
+
+<div id="thrower" class="thrower" aria-hidden="true"><span class="shadow"></span><span class="die"><span class="cube"></span></span></div>
+
+<!-- SHEETS -->
+<div id="settings" class="modal"><div class="sheet">
+  <h2>Settings</h2>
+  <label class="row">Dark mode<input type="checkbox" data-set="dark"></label>
+  <label class="row">Sound<input type="checkbox" data-set="sound"></label>
+  <label class="row">Vibration<input type="checkbox" data-set="vibe"></label>
+  <label class="row">Dice rolling animation<input type="checkbox" data-set="diceAnim"></label>
+  <label class="row">Fast animations<input type="checkbox" data-set="fast"></label>
+  <label class="row">Auto-move only option<input type="checkbox" data-set="auto"></label>
+  <label class="row">15s turn timer<input type="checkbox" data-set="timer"></label>
+  <button class="primary" data-close>Done</button>
+</div></div>
+
+<div id="menu" class="modal"><div class="sheet">
+  <h2>Paused</h2>
+  <button class="primary" data-close>Resume</button>
+  <button class="ghost" data-open="settings">Settings</button>
+  <button class="ghost" data-open="help">How to play</button>
+  <button class="ghost" id="restartBtn">Restart game</button>
+  <button class="ghost" id="exitBtn">Save and go to lobby</button>
+</div></div>
+
+<div id="help" class="modal"><div class="sheet">
+  <h2>How to play</h2>
+  <ul>
+    <li>Hold the dice to shake it, release to throw. A tap works too.</li>
+    <li>Roll a 6 to bring a pawn out.</li>
+    <li>A 6, a capture or reaching home gives another roll.</li>
+    <li>Three 6s in a row lose the turn.</li>
+    <li>Pawns on ★ and start squares cannot be captured.</li>
+    <li>You need the exact number to reach home.</li>
+    <li>Team 2v2: partners sit opposite. When your pawns are all home, you roll for your partner.</li>
+    <li>Play with 1, 2 or 4 pawns each. Fewer pawns means a shorter game.</li>
+  </ul>
+  <button class="primary" data-close>Got it</button>
+</div></div>
+
+<div id="stats" class="modal"><div class="sheet">
+  <h2>Leaderboard</h2>
+  <div id="statsList"></div>
+  <button class="ghost" id="clearStats">Clear leaderboard</button>
+  <button class="primary" data-close>Close</button>
+</div></div>
+
+<div id="history" class="modal"><div class="sheet">
+  <h2>Move history</h2>
+  <ul id="log" class="log"></ul>
+  <button class="primary" data-close>Close</button>
+</div></div>
+
+<div id="winnerModal" class="modal"><div class="sheet center-text">
+  <div class="trophy">🏆</div>
+  <h2 id="winnerText"></h2>
+  <table id="winnerStats"></table>
+  <button class="primary" id="againBtn">Play again</button>
+  <button class="ghost" id="lobbyBtn">Back to lobby</button>
+</div></div>
+
+<script src="script.js"></script>
+</body>
+</html>
