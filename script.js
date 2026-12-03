@@ -22,8 +22,8 @@ const homeLanes = {
 const LAST_TRACK = 50, HOME = 56;   // 0-50 track, 51-55 home lane, 56 home
 const safeSquares = [0,8,13,21,26,34,39,47];
 const yardPositions = {
- blue:[[1,1],[1,4],[4,1],[4,4]], green:[[1,10],[1,13],[4,10],[4,13]],
- red:[[10,1],[10,4],[13,1],[13,4]], yellow:[[10,10],[10,13],[13,10],[13,13]]
+ blue:[[1.5,1.5],[1.5,3.5],[3.5,1.5],[3.5,3.5]], green:[[1.5,10.5],[1.5,12.5],[3.5,10.5],[3.5,12.5]],
+ red:[[10.5,1.5],[10.5,3.5],[12.5,1.5],[12.5,3.5]], yellow:[[10.5,10.5],[10.5,12.5],[12.5,10.5],[12.5,12.5]]
 };
 const PARTNER = {blue:"yellow", yellow:"blue", green:"red", red:"green"};
 
@@ -32,7 +32,7 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const store = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} };
 const prefersDark = (() => { try { return matchMedia("(prefers-color-scheme: dark)").matches; } catch(e) { return false; } })();
 const settings = Object.assign({dark:prefersDark, sound:true, vibe:true, fast:false, auto:true, timer:false, diceAnim:true}, load("pl.settings", {}));
-const setup = Object.assign({mode:"cpu", count:4, len:4, level:"smart", first:0, names:["You","Player 2","Player 3","Player 4"], kinds:["human","cpu","cpu","cpu"]}, load("pl.setup", {}));
+const setup = Object.assign({mode:"cpu", count:4, len:4, level:"smart", spawn:"6", first:0, names:["You","Player 2","Player 3","Player 4"], kinds:["human","cpu","cpu","cpu"]}, load("pl.setup", {}));
 let memSave = load("pl.save", null);
 
 /* ---------- STATE ---------- */
@@ -44,10 +44,12 @@ const key = (r,c) => `${r}-${c}`;
 const cur = () => G.players[G.turn];
 const isCpu = c => G.cpu.includes(c);
 const nameOf = c => G.names[c];
+const turnOf = n => n === "You" ? "Your turn" : `${n}'s turn`;
 const esc = s => String(s).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 const ally = (a, b) => a === b || (G.team && PARTNER[a] === b);
 const done = c => G.tokens[c].every(t => t.progress === HOME);
 const speed = () => settings.fast ? .55 : 1;
+const canOut = v => v === 6 || (G.spawn === "61" && v === 1);   // which rolls bring a pawn out of the yard
 
 /* Pausable, cancellable delay. Resolves false if the game was left or restarted. */
 function wait(ms, g = gen) {
@@ -153,7 +155,7 @@ function seatColors() {
   return n === 2 ? [at(0), at(2)] : Array.from({length:n}, (_, i) => at(i));
 }
 function renderLobby() {
-  [["segMode","mode"],["segCount","count"],["segLen","len"],["segLevel","level"]].forEach(([id, k]) =>
+  [["segMode","mode"],["segCount","count"],["segLen","len"],["segSpawn","spawn"],["segLevel","level"]].forEach(([id, k]) =>
     $$(`#${id} button`).forEach(b => b.classList.toggle("on", b.dataset.v === String(setup[k]))));
   $("countRow").hidden = setup.mode === "team";
   const colors = seatColors();
@@ -167,7 +169,7 @@ function renderLobby() {
   $("levelRow").hidden = !colors.some((c, i) => setup.kinds[i] === "cpu");
   const s = memSave;
   $("resumeBtn").hidden = !s;
-  if (s) $("resumeInfo").textContent = `${s.players.map(c => s.names[c]).join(", ")} · ${s.names[s.players[s.turn]]}'s turn`;
+  if (s) $("resumeInfo").textContent = `${s.players.map(c => s.names[c]).join(", ")} · ${turnOf(s.names[s.players[s.turn]])}`;
   store("pl.setup", setup);
   placeThumbs();
 }
@@ -195,6 +197,7 @@ $("lobby").addEventListener("click", e => {
     setup.kinds = setup.mode === "local" ? ["human","human","human","human"] : ["human","cpu","cpu","cpu"];
   } else if (seg === "segCount") setup.count = +b.dataset.v;
   else if (seg === "segLen") setup.len = +b.dataset.v;
+  else if (seg === "segSpawn") setup.spawn = b.dataset.v;
   else if (seg === "segLevel") setup.level = b.dataset.v;
   else if (b.dataset.color !== undefined) setup.first = (setup.first + 1) % 4;
   else if (b.dataset.kind !== undefined) setup.kinds[b.dataset.kind] = setup.kinds[b.dataset.kind] === "cpu" ? "human" : "cpu";
@@ -208,7 +211,7 @@ $("seats").addEventListener("input", e => {
 function newGame() {
   const players = seatColors();
   G = {players, cpu:[], names:{}, tokens:{}, stats:{}, turn:0, sixStreak:0, log:[],
-       team: setup.mode === "team", size: setup.len, level: setup.level};
+       team: setup.mode === "team", size: setup.len, level: setup.level, spawn: setup.spawn};
   players.forEach((c, i) => {
     G.names[c] = setup.names[i].trim() || NAMES[c];
     if (setup.kinds[i] === "cpu") G.cpu.push(c);
@@ -240,7 +243,7 @@ $("againBtn").onclick = () => restart();
 $("restartBtn").onclick = () => restart();
 function restart() {
   G.players.forEach(c => { G.tokens[c].forEach(t => t.progress = -1); G.stats[c] = {rolls:0, sixes:0, captures:0}; });
-  G.turn = 0; G.sixStreak = 0; G.log = [];
+  G.turn = 0; G.sixStreak = 0; G.log = []; delete G.pending;
   enterGame();
 }
 
@@ -315,12 +318,12 @@ async function throwDice(n, g) {
 let holding = false, rattleId = 0;
 const canRoll = () => G && !over && !rolled && !busy && !paused && !isCpu(cur()) && $("game").classList.contains("on");
 $("dice").addEventListener("pointerdown", e => {
-  if (!canRoll() || !settings.diceAnim) return;
+  if (holding || !canRoll() || !settings.diceAnim) return;
   holding = true; stopTimer();
   try { $("dice").setPointerCapture(e.pointerId); } catch(err) {}
   $("dice").classList.add("shaking");
   say("Release to throw");
-  sfx.rattle(); rattleId = setInterval(() => { sfx.rattle(); vib(8); }, 90);
+  sfx.rattle(); clearInterval(rattleId); rattleId = setInterval(() => { sfx.rattle(); vib(8); }, 90);
 });
 function release() {
   if (!holding) return;
@@ -330,6 +333,9 @@ function release() {
 }
 $("dice").addEventListener("pointerup", release);
 $("dice").addEventListener("pointercancel", release);
+$("dice").addEventListener("lostpointercapture", release);          // safety: never stay stuck in "shaking"
+window.addEventListener("blur", release);
+document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
 $("dice").addEventListener("click", e => { if ((e.detail === 0 || !settings.diceAnim) && canRoll()) rollDice(); });  // keyboard, or animation off
 $("dice").addEventListener("contextmenu", e => e.preventDefault());
 
@@ -373,7 +379,8 @@ function updatePlayers() {
     const row = $("row-" + c);
     const home = G.tokens[c].filter(t => t.progress === HOME).length;
     const tag = G.team ? (i % 2 ? "B · " : "A · ") : isCpu(c) ? "CPU · " : "";
-    row.querySelector("small").textContent = `${tag}${home}/${G.size} home`;
+    const label = tag ? "" : " home";   // keep the chip text short enough to fit
+    row.querySelector("small").textContent = `${tag}${home}/${G.size}${label}`;
     row.querySelector(".meter i").style.width = G.tokens[c].reduce((a, t) => a + Math.max(0, t.progress), 0) / (HOME * G.size) * 100 + "%";
     const was = row.classList.contains("active"), now = c === cur();
     row.classList.toggle("active", now);
@@ -574,12 +581,13 @@ function startTurn(msg) {
   rolled = false; busy = false; diceValue = 0; movableTokens = []; hopping = null;
   mover = G.team && done(cur()) ? PARTNER[cur()] : cur();
   save(); updateTurn(); updateControls(); renderTokens();
-  say(msg || (isCpu(cur()) ? `${nameOf(cur())}'s turn` : `${nameOf(cur())}, ${settings.diceAnim ? "hold the dice and release" : "tap the dice"}`));
+  say(msg || (isCpu(cur()) ? turnOf(nameOf(cur())) : `${nameOf(cur())}, ${settings.diceAnim ? "hold the dice and release" : "tap the dice"}`));
   armTimer();
   if (isCpu(cur())) { const g = gen; wait(700, g).then(ok => ok && rollDice()); }
 }
 
 function endTurn(extra, reason) {
+  delete G.pending;
   if (!extra) { G.turn = (G.turn + 1) % G.players.length; G.sixStreak = 0; }
   startTurn(extra ? `${nameOf(cur())}: ${reason || "rolled a 6, roll again"}` : null);
 }
@@ -589,7 +597,8 @@ async function rollDice() {
   const g = gen, color = cur();
   stopTimer();
   rolled = true; busy = true; updateControls();
-  diceValue = Math.floor(Math.random()*6) + 1;
+  diceValue = G.pending || Math.floor(Math.random()*6) + 1;
+  G.pending = diceValue; save();           // leaving and resuming must give the same number
   say("Rolling...");
   if (!await throwDice(diceValue, g)) return;
   busy = false;
@@ -606,7 +615,7 @@ async function rollDice() {
   }
 
   movableTokens = G.tokens[mover].filter(t =>
-    t.progress === HOME ? false : t.progress === -1 ? diceValue === 6 : t.progress + diceValue <= HOME).map(t => t.id);
+    t.progress === HOME ? false : t.progress === -1 ? canOut(diceValue) : t.progress + diceValue <= HOME).map(t => t.id);
   renderTokens();
 
   if (!movableTokens.length) {
@@ -748,7 +757,7 @@ function declareWinner(colors) {
     G.players.map(c => `<tr><td>${colors.includes(c) ? "👑 " : ""}${esc(nameOf(c))}</td><td>${G.stats[c].rolls}</td><td>${G.stats[c].sixes}</td><td>${G.stats[c].captures}</td></tr>`).join("");
   sfx.win(); confetti(); vib([80,60,80,60,160]);
   const g = gen;
-  setTimeout(() => g === gen && $("winnerModal").classList.add("show"), 900);
+  setTimeout(() => { if (g !== gen) return; closeSheets(); $("winnerModal").classList.add("show"); }, 900);
 }
 function renderLeaderboard() {
   const rows = Object.entries(load("pl.board", {})).sort((a, b) => b[1].wins - a[1].wins);
